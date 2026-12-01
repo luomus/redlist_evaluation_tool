@@ -48,6 +48,7 @@ const observationFieldLabels = Object.freeze({
     'gathering.conversions.eurefCenterPoint.lat': 'ETRS-TM35FIN N',
     'gathering.conversions.eurefCenterPoint.lon': 'ETRS-TM35FIN E',
     'gathering.conversions.wgs84WKT': 'WGS84 WKT',
+    'unit.abundanceUnit': 'Määrän yksikkö',
     'unit.linkings.taxon.primaryHabitat.habitat': 'Ensisijainen biotooppi',
     'unit.atlasClass': 'Atlasluokka',
     'unit.atlasCode': 'Atlaskoodi',

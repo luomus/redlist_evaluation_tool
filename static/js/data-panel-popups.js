@@ -145,7 +145,7 @@ function toggleDatasetObservationExclude(dbId, btn, tableBody) {
     }
 }
 
-function sortDatasetTableColumn(columnIndex, columnName, features, isManual, isLajiDataset) {
+function sortDatasetTableColumn(columnIndex, columnName, features, isManual, isLajiDataset, geometryColumnIndex) {
     // Toggle direction if same column is clicked, otherwise reset to ascending
     if (datasetTableSortState.sortBy === columnIndex) {
         datasetTableSortState.sortDir = datasetTableSortState.sortDir === 'asc' ? 'desc' : 'asc';
@@ -162,7 +162,7 @@ function sortDatasetTableColumn(columnIndex, columnName, features, isManual, isL
         if (!isManual && !isLajiDataset && columnIndex === 1) {
             aVal = a.properties._db_id;
             bVal = b.properties._db_id;
-        } else if (!isManual && columnIndex === (isLajiDataset ? 1 : 2)) {
+        } else if (columnIndex === geometryColumnIndex) {
             aVal = a.geometry ? a.geometry.type : '';
             bVal = b.geometry ? b.geometry.type : '';
         } else if (isLajiDataset && columnName === 'gathering.team') {
@@ -219,6 +219,38 @@ function renderDatasetTable(body, datasetName, features, isLajiDataset) {
         const preferred = ['manual.pointNumber', 'gathering.locality'];
         for (const column of preferred) columns.delete(column);
         propertyColumns.splice(0, propertyColumns.length, ...preferred, ...Array.from(columns).sort((a, b) => a.localeCompare(b, 'fi')));
+    } else if (isLajiDataset) {
+        const preferred = [
+            'unit.linkings.taxon.scientificName',
+            'gathering.locality',
+            'gathering.displayDateTime',
+            'unit.notes',
+            'gathering.conversions.wgs84WKT',
+            'gathering.interpretations.coordinateAccuracy',
+            'unit.abundanceString',
+            'unit.interpretations.individualCount',
+            'unit.abundanceUnit',
+            'unit.recordBasis',
+            'gathering.team',
+            'unit.lifeStage',
+            'unit.det',
+            'gathering.interpretations.biogeographicalProvinceDisplayname',
+            'unit.linkings.taxon.vernacularName',
+            'unit.linkings.taxon.vernacularName.fi',
+            'unit.interpretations.recordQuality',
+            'document.linkings.collectionQuality',
+            'unit.unitId',
+            'document.documentId',
+            'document.collectionId'
+        ];
+        propertyColumns.sort((left, right) => {
+            const leftIndex = preferred.indexOf(left.replace(/\[\d+\]/g, ''));
+            const rightIndex = preferred.indexOf(right.replace(/\[\d+\]/g, ''));
+            if (leftIndex === -1 && rightIndex === -1) return left.localeCompare(right, 'fi');
+            if (leftIndex === -1) return 1;
+            if (rightIndex === -1) return -1;
+            return leftIndex - rightIndex || left.localeCompare(right, 'fi', { numeric: true });
+        });
     }
 
     const wrapper = document.createElement('div');
@@ -231,8 +263,9 @@ function renderDatasetTable(body, datasetName, features, isLajiDataset) {
     const columnHeaders = isManual
         ? ['Toiminto', ...propertyColumns]
         : isLajiDataset
-            ? ['Toiminto', 'Geometria', ...propertyColumns]
+            ? ['Toiminto', ...propertyColumns, 'Geometria']
             : ['Toiminto', 'ID', 'Geometria', ...propertyColumns];
+    const geometryColumnIndex = isManual ? -1 : isLajiDataset ? columnHeaders.length - 1 : 2;
     const tableBody = document.createElement('tbody');
     const rows = new Map();
     let deletePending = false;
@@ -244,7 +277,7 @@ function renderDatasetTable(body, datasetName, features, isLajiDataset) {
         if (colIndex !== 0) {
             th.style.cursor = 'pointer';
             th.onclick = () => {
-                const sorted = sortDatasetTableColumn(colIndex, column, features, isManual, isLajiDataset);
+                const sorted = sortDatasetTableColumn(colIndex, column, features, isManual, isLajiDataset, geometryColumnIndex);
                 sorted.forEach(feature => tableBody.appendChild(rows.get(feature)));
                 headerRow.querySelectorAll('.dataset-table-sort-arrow').forEach(arrow => arrow.remove());
                 const arrow = document.createElement('span');
@@ -256,7 +289,7 @@ function renderDatasetTable(body, datasetName, features, isLajiDataset) {
         
         // Add sort indicator if this column is sorted
         const content = document.createElement('span');
-        content.textContent = colIndex === 0 || (!isManual && colIndex <= (isLajiDataset ? 1 : 2))
+        content.textContent = colIndex === 0 || colIndex === geometryColumnIndex || (!isManual && !isLajiDataset && colIndex === 1)
             ? column : window.getObservationFieldLabel(column);
         th.appendChild(content);
         
@@ -333,10 +366,8 @@ function renderDatasetTable(body, datasetName, features, isLajiDataset) {
         }
         row.appendChild(actionCell);
         
-        if (!isManual) {
-            const values = isLajiDataset ? [] : [dbId];
-            values.push(feature.geometry ? feature.geometry.type : '');
-            for (const value of values) {
+        if (!isManual && !isLajiDataset) {
+            for (const value of [dbId, feature.geometry ? feature.geometry.type : '']) {
                 const cell = document.createElement('td');
                 cell.textContent = formatDatasetTableValue(value);
                 row.appendChild(cell);
@@ -389,6 +420,11 @@ function renderDatasetTable(body, datasetName, features, isLajiDataset) {
             }
             row.appendChild(cell);
         });
+        if (isLajiDataset && !isManual) {
+            const cell = document.createElement('td');
+            cell.textContent = formatDatasetTableValue(feature.geometry ? feature.geometry.type : '');
+            row.appendChild(cell);
+        }
         tableBody.appendChild(row);
         rows.set(feature, row);
     });
