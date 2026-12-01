@@ -104,6 +104,7 @@ def get_observations(mx_id):
                 SELECT
                     id, dataset_id, dataset_name, dataset_url, created_at, excluded, properties,
                     ST_AsGeoJSON(geometry) as geometry_json,
+                    ROW_NUMBER() OVER (PARTITION BY dataset_id ORDER BY id) as dataset_position,
                     CASE WHEN original_geometry IS NOT NULL
                               AND NOT ST_Equals(geometry, original_geometry)
                          THEN true ELSE false END as has_modified_geometry,
@@ -134,6 +135,12 @@ def get_observations(mx_id):
             props['_dataset_id'] = row.dataset_id
             props['_has_modified_geometry'] = row.has_modified_geometry
             props['excluded'] = row.excluded
+            if row.dataset_id == 'manual-map-observations':
+                props['manual.pointNumber'] = row.dataset_position
+                geometry = json.loads(row.geometry_json) if row.geometry_json else None
+                if geometry and geometry.get('type') == 'Point':
+                    props['manual.latitude'] = geometry['coordinates'][1]
+                    props['manual.longitude'] = geometry['coordinates'][0]
             features.append({
                 "type": "Feature",
                 "properties": props,
@@ -242,12 +249,18 @@ def add_point_observation(mx_id):
 
             dataset_id = 'manual-map-observations'
             dataset_name = 'Kartalle lisätyt havainnot'
+            properties = {}
+            locality = data.get('locality', '')
+            if not isinstance(locality, str) or len(locality) > 255:
+                return jsonify({"success": False, "error": "Paikan nimi saa olla enintään 255 merkkiä"}), 400
+            if locality.strip():
+                properties['gathering.locality'] = locality.strip()
             observation = Observation(
                 taxon_id=taxon.id,
                 dataset_id=dataset_id,
                 dataset_name=dataset_name,
                 dataset_url='',
-                properties={},
+                properties=properties,
                 geometry=f'SRID=4326;POINT({lng} {lat})',
             )
             db.add(observation)
@@ -263,6 +276,57 @@ def add_point_observation(mx_id):
     except Exception:
         current_app.logger.exception("Failed to add point observation")
         return jsonify({"success": False, "error": "Failed to add point observation"}), 500
+
+
+@bp.route('/taxons/<string:mx_id>/observations/<int:observation_id>', methods=['PATCH', 'DELETE'])
+@login_required
+def manage_manual_point_observation(mx_id, observation_id):
+    """Update a manual point's locality or delete the point."""
+    if not has_taxon_access(mx_id):
+        return taxon_access_denied()
+    try:
+        with Session() as db:
+            taxon = db.query(Taxon).filter_by(mx_id=mx_id).first()
+            if not taxon:
+                return jsonify({"success": False, "error": "Taxon not found"}), 404
+
+            observation = db.query(Observation).filter_by(
+                id=observation_id,
+                taxon_id=taxon.id,
+                dataset_id='manual-map-observations',
+            ).first()
+            if not observation:
+                return jsonify({"success": False, "error": "Manually added observation not found"}), 404
+
+            if request.method == 'DELETE':
+                db.delete(observation)
+                record_audit_event(
+                    db,
+                    taxon_id=taxon.id,
+                    event_type='point_deleted',
+                    dataset_id=observation.dataset_id,
+                    dataset_name=observation.dataset_name,
+                )
+                db.commit()
+                return jsonify({"success": True})
+
+            data = request.get_json(silent=True)
+            if not isinstance(data, dict):
+                return jsonify({"success": False, "error": "A JSON object is required"}), 400
+            locality = data.get('locality', '')
+            if not isinstance(locality, str) or len(locality) > 255:
+                return jsonify({"success": False, "error": "Paikan nimi saa olla enintään 255 merkkiä"}), 400
+            properties = dict(observation.properties or {})
+            if locality.strip():
+                properties['gathering.locality'] = locality.strip()
+            else:
+                properties.pop('gathering.locality', None)
+            observation.properties = properties
+            db.commit()
+            return jsonify({"success": True})
+    except Exception:
+        current_app.logger.exception("Failed to manage manually added observation")
+        return jsonify({"success": False, "error": "Failed to manage manually added observation"}), 500
 
 
 @bp.route('/taxons/<string:mx_id>/upload_csv', methods=['POST'])

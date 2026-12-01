@@ -451,7 +451,8 @@ function createPopupContent(properties, opts) {
         content += `<strong>${window.getObservationFieldLabel('unit.linkings.taxon.scientificName')}:</strong> ${scientificName}<br>`;
     }
     if (locality) {
-        content += `<strong>${window.getObservationFieldLabel('gathering.locality')}:</strong> ${locality}<br>`;
+        const safeLocality = escapePopupHtml(locality);
+        content += `<strong>${window.getObservationFieldLabel('gathering.locality')}:</strong> ${safeLocality}<br>`;
     }
     if (date) {
         content += `<strong>${window.getObservationFieldLabel('gathering.displayDateTime')}:</strong> ${date}<br>`;
@@ -502,6 +503,11 @@ function createPopupContent(properties, opts) {
         const btnLabel = isExcluded ? 'Sisällytä' : 'Piilota';
         const dataExcluded = isExcluded ? '1' : '0';
         content += `<div class="popup-actions"><button class="exclude-btn" data-db-id="${dbId}" data-excluded="${dataExcluded}" onclick="window.toggleExclude(${dbId}, this)">${btnLabel}</button>`;
+        if (resolvedProps._dataset_id === 'manual-map-observations') {
+            const localityValue = escapePopupHtml(resolvedProps['gathering.locality'] || '');
+            content += ` <button class="delete-manual-point-btn" onclick="window.deleteManualObservation(${dbId}); return false;">Poista lisätty havainto</button>`;
+            content += `<div class="manual-observation-label"><label for="manual-locality-${dbId}">Paikan nimi</label><input id="manual-locality-${dbId}" maxlength="255" value="${localityValue}"><button onclick="window.saveManualObservationLocality(${dbId}, this); return false;">Tallenna</button></div>`;
+        }
         if (opts && opts.showConvertBtn) {
             content += ` <button class="convert-to-point-btn" onclick="window.startPolygonToPointConversion(${dbId}); return false;">Muunna pisteeksi</button>`;
         }
@@ -517,6 +523,52 @@ function createPopupContent(properties, opts) {
     content += '</div>';
     return content;
 }
+
+function escapePopupHtml(value) {
+    return String(value).replace(/[&<>"']/g, character => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
+    })[character]);
+}
+
+window.saveManualObservationLocality = async function(observationId, button) {
+    const input = button.parentElement.querySelector('input');
+    try {
+        await window.updateManualObservationLocality(observationId, input.value);
+        window.mapDialogs.notify('Paikan nimi tallennettiin.');
+    } catch (error) {
+        console.error('Saving manual observation locality failed:', error);
+        window.mapDialogs.notify('Paikan nimen tallentaminen epäonnistui: ' + error.message);
+    }
+};
+
+window.deleteManualObservation = async function(observationId, onDeleted) {
+    if (!await window.mapDialogs.confirm('Haluatko poistaa tämän kartalle lisätyn havainnon?')) return;
+    let deleted = false;
+    try {
+        const response = await fetch(`/api/taxons/${encodeURIComponent(window.MX_ID)}/observations/${observationId}`, {
+            method: 'DELETE'
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success) throw new Error(result.error || response.statusText);
+        deleted = true;
+        if (typeof window.markCalculationOutdated === 'function') window.markCalculationOutdated('all');
+        if (onDeleted) onDeleted();
+        if (window.sharedMap) window.sharedMap.closePopup();
+        if (typeof window.reloadMapObservations === 'function') await window.reloadMapObservations(false);
+        const manualDataset = window.datasetLayers && window.datasetLayers['manual-map-observations'];
+        if (manualDataset && manualDataset.count === 0) {
+            delete window.datasetLayers['manual-map-observations'];
+        }
+        if (typeof window.refreshDatasetLegend === 'function') await window.refreshDatasetLegend();
+        if (typeof window.loadTaxonHistory === 'function') await window.loadTaxonHistory(true);
+        window.mapDialogs.notify('Havainto poistettiin.');
+    } catch (error) {
+        console.error('Deleting manual observation failed:', error);
+        window.mapDialogs.notify(deleted
+            ? 'Havainto poistettiin, mutta näkymän päivitys epäonnistui. Päivitä sivu.'
+            : 'Havainnon poistaminen epäonnistui: ' + error.message);
+    }
+};
 
 /**
  * Returns appropriate popup opts based on the layer's geometry type

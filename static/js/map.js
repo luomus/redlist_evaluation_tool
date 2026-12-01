@@ -433,6 +433,8 @@ async function reloadMapObservations(fitMap = true) {
     allFeaturesToRender.length = 0;
     stats.total = 0;
     stats.skipped = 0;
+    const countEl = document.getElementById('observationCount');
+    if (countEl) countEl.textContent = '0';
     
     // Clear convex hull layers
     if (hullLayers.max) {

@@ -271,6 +271,7 @@ function createHistoryEventElement(event) {
     const labels = {
         dataset_imported: 'Aineisto ladattu',
         point_added: 'Havaintopiste lisätty',
+        point_deleted: 'Havaintopiste poistettu',
         csv_imported: 'CSV ladattu',
         excel_imported: 'Excel ladattu',
         dataset_deleted: 'Aineisto poistettu'
@@ -361,6 +362,29 @@ window.fetchAllObservationsGeneric = async function(datasetId, perFeature, updat
     }
 };
 
+window.updateManualObservationLocality = async function(observationId, locality) {
+    const response = await fetch(`/api/taxons/${encodeURIComponent(window.MX_ID)}/observations/${observationId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ locality })
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.error || response.statusText);
+
+    const savedLocality = locality.trim();
+    if (window.sharedGeometryLayer) {
+        window.sharedGeometryLayer.eachLayer(function(layer) {
+            const props = layer.feature && layer.feature.properties;
+            if (props && String(props._db_id) === String(observationId)) {
+                if (savedLocality) props['gathering.locality'] = savedLocality;
+                else delete props['gathering.locality'];
+            }
+        });
+    }
+    if (window.sharedMap) window.sharedMap.closePopup();
+    return savedLocality;
+};
+
 /**
  * Function to create geometry layers without adding to map (for batch processing)
  * Returns the created layer(s) or array of layers
@@ -374,11 +398,14 @@ window.createGeometryLayers = function(geometry, properties) {
     
     // Determine class based on coordinate accuracy (prioritize accuracy over excluded status)
     let className = excluded ? 'geom-excluded' : 'geom-included';
+    const isManualPoint = properties && properties._dataset_id === 'manual-map-observations';
+    if (isManualPoint) className += ' manual-observation-point';
     // accuracy stored under the same path used by createPopupContent
     const accuracyClass = window.getAccuracyClass(properties && properties['gathering.interpretations.coordinateAccuracy']);
     if (accuracyClass) {
         className = accuracyClass;
     }
+    if (isManualPoint) className += ' manual-observation-point';
 
     function createLayer(geom) {
         if (geom.type === 'Point') {

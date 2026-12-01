@@ -61,6 +61,8 @@ wkt,nimi,paivays
 
 Klikkaa havaintoa nähdäksesi sen keskeiset tiedot, kuten paikan, ajan, yksilömäärän, havainnon laadun ja koordinaattien tarkkuuden. Samassa ikkunassa voit valita **Piilota**, jolloin havainto jää kartalle harmaana mutta ei sisälly AOO- tai EOO-laskentaan. **Sisällytä** palauttaa havainnon laskentaan.
 
+Voit lisätä pisteen valitsemalla **Lisää havaintopiste kartalle**, klikkaamalla karttaa ja vahvistamalla sijainnin. Lisätyn havainnon voi poistaa sen karttaikkunasta tai **Kartalle lisätyt havainnot** -aineiston taulukosta. Taulukossa voit myös muokata pisteiden paikan nimiä; tallenna jokainen nimi rivin **Tallenna**-painikkeella.
+
 Aluemuotoisen havainnon voi tarvittaessa muuntaa sen keskipisteeksi. Pistettä voi siirtää havainnon epätarkkuussäteen sisällä. Muutetun geometrian voi aina palauttaa alkuperäiseksi. Tee tällaiset muutokset vain, kun ne ovat arvioinnin kannalta perusteltuja.
 
 Voit käsitellä useita havaintoja kerralla seuraavasti:

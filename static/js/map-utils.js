@@ -58,7 +58,10 @@ const observationFieldLabels = Object.freeze({
     'unit.linkings.taxon.vernacularName.fi': 'Yleiskielinen nimi',
     'document.loadDate': 'Latauspäivämäärä',
     'unit.linkings.taxon.informalTaxonGroups': 'Eliöryhmä',
-    'gathering.interpretations.municipalityDisplayname': 'Kunta'
+    'gathering.interpretations.municipalityDisplayname': 'Kunta',
+    'manual.pointNumber': 'Pisteen numero',
+    'manual.latitude': 'Leveysaste',
+    'manual.longitude': 'Pituusaste'
 });
 
 window.getObservationFieldLabel = function(field) {

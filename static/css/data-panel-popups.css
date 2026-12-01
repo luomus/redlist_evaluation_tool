@@ -112,6 +112,16 @@
     background: #f7f9fa;
 }
 
+.dataset-locality-form {
+    display: flex;
+    gap: 6px;
+}
+
+.dataset-locality-form input {
+    width: 180px;
+    min-width: 0;
+}
+
 .dataset-table-state {
     padding: 32px 16px;
     color: #555;
@@ -464,7 +474,8 @@
 }
 
 .btn-dataset-exclude,
-.btn-dataset-include {
+.btn-dataset-include,
+.btn-dataset-delete {
     padding: 5px 8px;
     border: none;
     border-radius: 3px;
@@ -474,6 +485,20 @@
     color: white;
     transition: background 0.2s ease;
     white-space: nowrap;
+}
+
+.btn-dataset-delete {
+    margin-left: 6px;
+    background: #6c757d;
+}
+
+.btn-dataset-delete:hover {
+    background: #545b62;
+}
+
+.btn-dataset-delete:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
 }
 
 .btn-dataset-exclude {
