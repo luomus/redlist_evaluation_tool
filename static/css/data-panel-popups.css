@@ -84,7 +84,8 @@
 
 .dataset-table {
     width: 100%;
-    border-collapse: collapse;
+    border-collapse: separate;
+    border-spacing: 0;
     font-size: 12px;
     white-space: nowrap;
 }
@@ -110,6 +111,32 @@
 
 .dataset-table tbody tr:hover {
     background: #f7f9fa;
+}
+
+.dataset-table th:nth-child(-n+2),
+.dataset-table td:nth-child(-n+2) {
+    position: sticky;
+    z-index: 2;
+}
+
+.dataset-table th:nth-child(-n+2) {
+    z-index: 3;
+}
+
+.dataset-table td:nth-child(-n+2) {
+    background: white;
+}
+
+.dataset-table tbody tr:hover td:nth-child(-n+2) {
+    background: #f7f9fa;
+}
+
+.dataset-table tr > :first-child {
+    left: 0;
+}
+
+.dataset-table tr > :nth-child(2) {
+    left: var(--dataset-first-column-width);
 }
 
 .dataset-locality-form {

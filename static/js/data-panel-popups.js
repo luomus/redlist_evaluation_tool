@@ -2,6 +2,7 @@
 // Handles modal popups for file uploads and Laji.fi data fetching
 
 let popupRequestId = 0;
+let datasetColumnObserver = null;
 
 /**
  * Toggles the Laji.fi filters accordion visibility
@@ -86,6 +87,10 @@ function createPopupWindow(title, content) {
  */
 function closePopup() {
     popupRequestId++;
+    if (datasetColumnObserver) {
+        datasetColumnObserver.disconnect();
+        datasetColumnObserver = null;
+    }
     const overlay = document.getElementById('popupOverlay');
     if (overlay) overlay.remove();
 }
@@ -431,6 +436,15 @@ function renderDatasetTable(body, datasetName, features, isLajiDataset) {
     table.appendChild(tableBody);
     wrapper.appendChild(table);
     body.replaceChildren(wrapper);
+
+    const firstHeader = headerRow.firstElementChild;
+    const updateColumnOffset = () => {
+        wrapper.style.setProperty('--dataset-first-column-width', `${firstHeader.getBoundingClientRect().width}px`);
+    };
+    updateColumnOffset();
+    if (datasetColumnObserver) datasetColumnObserver.disconnect();
+    datasetColumnObserver = new ResizeObserver(updateColumnOffset);
+    datasetColumnObserver.observe(firstHeader);
     
     const title = body.parentElement.querySelector('.popup-title');
     if (title) title.textContent = `${datasetName} (${features.length})`;
