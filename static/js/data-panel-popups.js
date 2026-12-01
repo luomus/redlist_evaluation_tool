@@ -545,9 +545,9 @@ function openLajifiPopup(mxCode) {
                 <div class="lajifi-label-group" style="margin-top: 16px;">
                     <label class="lajifi-label">
                         Yksilömäärä
-                        <span class="lajifi-label-hint"> - Oletus on väh. 0. Nollahavainnot tallennetaan laskennasta pois suljettuina. (Valinnainen)</span>
+                        <span class="lajifi-label-hint"> - Oletus on väh. 1. (Valinnainen)</span>
                     </label>
-                    <input type="number" id="lajifiIndividualCountMinInput" placeholder="esim. 0" class="lajifi-input" min="0" step="1">
+                    <input type="number" id="lajifiIndividualCountMinInput" placeholder="esim. 1" class="lajifi-input" min="0" step="1">
                 </div>
                 <div class="lajifi-label-group" style="margin-top: 16px;">
                     <label class="lajifi-label">

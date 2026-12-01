@@ -744,7 +744,6 @@ async function fetchDataForMap() {
     if (saveSectionBtn) saveSectionBtn.disabled = false;
 
     try {
-        // Include zero observations by default; they are excluded when saved.
         const individualCountMinInput = document.getElementById('lajifiIndividualCountMinInput');
         const countUrl = new URL(url);
         if (individualCountMinInput && individualCountMinInput.value) {
@@ -752,8 +751,9 @@ async function fetchDataForMap() {
             if (!isNaN(individualCountMin) && individualCountMin >= 0) {
                 countUrl.searchParams.set('individualCountMin', individualCountMin);
             }
-        } else if (!countUrl.searchParams.has('individualCountMin')) {
-            countUrl.searchParams.set('individualCountMin', '0');
+        }
+        if (!countUrl.searchParams.has('individualCountMin')) {
+            countUrl.searchParams.set('individualCountMin', '1');
         }
         url = countUrl.toString();
         await window.parseUrl(url, progressLog);
