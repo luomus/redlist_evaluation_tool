@@ -86,8 +86,9 @@ window.createSharedMap = function(containerId = 'map', center = [60.1699, 24.938
     
     try { if (typeof window.createLegendControl === 'function') { window.createLegendControl(); } } catch (e) { console.warn('Legend control initialization failed:', e); }
 
-    // Add scale bar to bottom-left corner
-    L.control.scale({ position: 'bottomleft' }).addTo(map);
+    // Add a metric scale bar to the bottom-left corner
+    L.control.scale({ position: 'bottomleft', metric: true, imperial: false }).addTo(map);
+    setupDistanceMeasurement(map);
 
     return { map, geometryLayer, stats, updateStatus };
 };

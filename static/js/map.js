@@ -471,7 +471,7 @@ addPointBtn.addEventListener('click', function() {
         stopAddingObservation();
         return;
     }
-    if (window._polygonSelecting || window._conversionActiveObs) {
+    if (window._polygonSelecting || window._conversionActiveObs || window._measuringDistance) {
         window.mapDialogs.notify('Viimeistele tai peruuta keskeneräinen karttatoiminto ensin.');
         return;
     }

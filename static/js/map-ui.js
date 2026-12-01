@@ -153,6 +153,10 @@ function setupPolygonSelector(map, geometryLayer) {
             clearSelectionDrawing();
             return;
         }
+        if (window._measuringDistance) {
+            window.mapDialogs.notify('Lopeta etäisyysmittaus ensin.');
+            return;
+        }
         if (window._addingObservation) {
             window.mapDialogs.notify('Peruuta havaintopisteen lisääminen ensin.');
             return;
@@ -290,6 +294,126 @@ function setupPolygonSelector(map, geometryLayer) {
             window.mapDialogs.notify('Polygonien muunto epäonnistui: ' + e.message);
         }
     }
+}
+
+function setupDistanceMeasurement(map) {
+    let measuring = false;
+    let points = [];
+    let measurementLine = null;
+    const markers = L.layerGroup().addTo(map);
+
+    const control = L.control({ position: 'topright' });
+    control.onAdd = function() {
+        const div = L.DomUtil.create('div', 'leaflet-bar distance-measure-control');
+        div.innerHTML = `
+            <div class="distance-measure-buttons">
+                <button type="button" id="distanceMeasureBtn" aria-pressed="false">📏 Mittaa etäisyyttä</button>
+                <button type="button" id="clearDistanceMeasureBtn" title="Poista mittaus" hidden>Tyhjennä</button>
+            </div>
+            <div id="distanceMeasureStatus" hidden></div>
+        `;
+        L.DomEvent.disableClickPropagation(div);
+        L.DomEvent.disableScrollPropagation(div);
+        return div;
+    };
+    control.addTo(map);
+
+    const button = document.getElementById('distanceMeasureBtn');
+    const clearButton = document.getElementById('clearDistanceMeasureBtn');
+    const status = document.getElementById('distanceMeasureStatus');
+
+    function formatDistance(meters) {
+        if (meters >= 1000) return `${(meters / 1000).toFixed(2)} km`;
+        return `${Math.round(meters)} m`;
+    }
+
+    function updateMeasurement() {
+        let distance = 0;
+        for (let i = 1; i < points.length; i++) {
+            distance += points[i - 1].distanceTo(points[i]);
+        }
+        status.textContent = points.length < 2
+            ? 'Klikkaa kartalle mittauksen aloituspiste.'
+            : `Matka: ${formatDistance(distance)}`;
+    }
+
+    function addPoint(e) {
+        if (e.originalEvent && e.originalEvent.detail > 1) return;
+        points.push(e.latlng);
+        clearButton.hidden = false;
+        L.circleMarker(e.latlng, {
+            radius: 4,
+            color: '#064e3b',
+            fillColor: '#34d399',
+            fillOpacity: 1
+        }).addTo(markers);
+
+        if (measurementLine) {
+            measurementLine.setLatLngs(points);
+        } else {
+            measurementLine = L.polyline(points, {
+                color: '#059669',
+                weight: 3,
+                dashArray: '6, 6',
+                interactive: false
+            }).addTo(map);
+        }
+        updateMeasurement();
+    }
+
+    function clearMeasurement() {
+        points = [];
+        markers.clearLayers();
+        clearButton.hidden = true;
+        if (measurementLine) {
+            map.removeLayer(measurementLine);
+            measurementLine = null;
+        }
+    }
+
+    function stopMeasurement() {
+        measuring = false;
+        window._measuringDistance = false;
+        map.off('click', addPoint);
+        map.off('dblclick', stopMeasurement);
+        map.dragging.enable();
+        if (map.doubleClickZoom) map.doubleClickZoom.enable();
+        map.getContainer().style.cursor = '';
+        button.textContent = '📏 Mittaa etäisyyttä';
+        button.setAttribute('aria-pressed', 'false');
+        status.hidden = points.length === 0;
+    }
+
+    clearButton.addEventListener('click', function() {
+        clearMeasurement();
+        status.hidden = !measuring;
+        if (measuring) updateMeasurement();
+    });
+
+    button.addEventListener('click', function() {
+        if (measuring) {
+            stopMeasurement();
+            return;
+        }
+        if (window._polygonSelecting || window._addingObservation || window._conversionActiveObs) {
+            window.mapDialogs.notify('Viimeistele tai peruuta keskeneräinen karttatoiminto ensin.');
+            return;
+        }
+
+        clearMeasurement();
+        measuring = true;
+        window._measuringDistance = true;
+        map.closePopup();
+        map.dragging.disable();
+        if (map.doubleClickZoom) map.doubleClickZoom.disable();
+        map.getContainer().style.cursor = 'crosshair';
+        button.textContent = 'Lopeta mittaus';
+        button.setAttribute('aria-pressed', 'true');
+        status.hidden = false;
+        updateMeasurement();
+        map.on('click', addPoint);
+        map.on('dblclick', stopMeasurement);
+    });
 }
 
 /**

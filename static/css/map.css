@@ -296,6 +296,35 @@ header { padding: 12px 16px; border-bottom: 1px solid #eee; display: flex; gap: 
     outline: 2px solid rgba(0,123,255,0.25);
     outline-offset: 1px;
 }
+.distance-measure-control {
+    background: #fff;
+    padding: 2px;
+}
+.distance-measure-buttons {
+    display: flex;
+    gap: 2px;
+}
+.distance-measure-control button {
+    padding: 6px 10px;
+    font-size: 13px;
+    color: #212529;
+    border: 1px solid #ced4da;
+    border-radius: 4px;
+    background: #fff;
+    cursor: pointer;
+}
+.distance-measure-control button:hover {
+    background: #e9ecef;
+}
+.distance-measure-control button:focus {
+    outline: 2px solid rgba(0,123,255,0.25);
+    outline-offset: 1px;
+}
+#distanceMeasureStatus {
+    padding: 4px 8px;
+    font-size: 12px;
+    color: #212529;
+}
 
 /* ── Convert polygon to point ─────────────────────────────────────────────── */
 
