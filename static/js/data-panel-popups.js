@@ -145,7 +145,7 @@ function toggleDatasetObservationExclude(dbId, btn, tableBody) {
     }
 }
 
-function sortDatasetTableColumn(columnIndex, columnName, features, isManual) {
+function sortDatasetTableColumn(columnIndex, columnName, features, isManual, isLajiDataset) {
     // Toggle direction if same column is clicked, otherwise reset to ascending
     if (datasetTableSortState.sortBy === columnIndex) {
         datasetTableSortState.sortDir = datasetTableSortState.sortDir === 'asc' ? 'desc' : 'asc';
@@ -159,12 +159,15 @@ function sortDatasetTableColumn(columnIndex, columnName, features, isManual) {
         let aVal, bVal;
 
         if (columnIndex === 0) return 0; // Don't sort by action column
-        if (!isManual && columnIndex === 1) {
+        if (!isManual && !isLajiDataset && columnIndex === 1) {
             aVal = a.properties._db_id;
             bVal = b.properties._db_id;
-        } else if (!isManual && columnIndex === 2) {
+        } else if (!isManual && columnIndex === (isLajiDataset ? 1 : 2)) {
             aVal = a.geometry ? a.geometry.type : '';
             bVal = b.geometry ? b.geometry.type : '';
+        } else if (isLajiDataset && columnName === 'gathering.team') {
+            aVal = window.getObservationTeam(a.properties);
+            bVal = window.getObservationTeam(b.properties);
         } else {
             aVal = a.properties[columnName];
             bVal = b.properties[columnName];
@@ -190,7 +193,7 @@ function sortDatasetTableColumn(columnIndex, columnName, features, isManual) {
     return sorted;
 }
 
-function renderDatasetTable(body, datasetName, features) {
+function renderDatasetTable(body, datasetName, features, isLajiDataset) {
     if (features.length === 0) {
         setDatasetTableState(body, 'Aineistossa ei ole havaintoja.', 'dataset-table-empty');
         return;
@@ -200,7 +203,12 @@ function renderDatasetTable(body, datasetName, features) {
     const columns = new Set();
     features.forEach(feature => {
         Object.keys(feature.properties || {}).forEach(key => {
-            if (!internalKeys.has(key)) columns.add(key);
+            if (internalKeys.has(key)) return;
+            if (isLajiDataset && /^gathering\.team\[\d+\]$/.test(key)) {
+                columns.add('gathering.team');
+            } else {
+                columns.add(key);
+            }
         });
     });
 
@@ -222,7 +230,9 @@ function renderDatasetTable(body, datasetName, features) {
     
     const columnHeaders = isManual
         ? ['Toiminto', ...propertyColumns]
-        : ['Toiminto', 'ID', 'Geometria', ...propertyColumns];
+        : isLajiDataset
+            ? ['Toiminto', 'Geometria', ...propertyColumns]
+            : ['Toiminto', 'ID', 'Geometria', ...propertyColumns];
     const tableBody = document.createElement('tbody');
     const rows = new Map();
     let deletePending = false;
@@ -234,7 +244,7 @@ function renderDatasetTable(body, datasetName, features) {
         if (colIndex !== 0) {
             th.style.cursor = 'pointer';
             th.onclick = () => {
-                const sorted = sortDatasetTableColumn(colIndex, column, features, isManual);
+                const sorted = sortDatasetTableColumn(colIndex, column, features, isManual, isLajiDataset);
                 sorted.forEach(feature => tableBody.appendChild(rows.get(feature)));
                 headerRow.querySelectorAll('.dataset-table-sort-arrow').forEach(arrow => arrow.remove());
                 const arrow = document.createElement('span');
@@ -246,7 +256,7 @@ function renderDatasetTable(body, datasetName, features) {
         
         // Add sort indicator if this column is sorted
         const content = document.createElement('span');
-        content.textContent = colIndex === 0 || (!isManual && colIndex < 3)
+        content.textContent = colIndex === 0 || (!isManual && colIndex <= (isLajiDataset ? 1 : 2))
             ? column : window.getObservationFieldLabel(column);
         th.appendChild(content);
         
@@ -324,7 +334,9 @@ function renderDatasetTable(body, datasetName, features) {
         row.appendChild(actionCell);
         
         if (!isManual) {
-            for (const value of [dbId, feature.geometry ? feature.geometry.type : '']) {
+            const values = isLajiDataset ? [] : [dbId];
+            values.push(feature.geometry ? feature.geometry.type : '');
+            for (const value of values) {
                 const cell = document.createElement('td');
                 cell.textContent = formatDatasetTableValue(value);
                 row.appendChild(cell);
@@ -371,7 +383,9 @@ function renderDatasetTable(body, datasetName, features) {
                 form.append(input, save);
                 cell.appendChild(form);
             } else {
-                cell.textContent = formatDatasetTableValue(properties[column]);
+                const value = isLajiDataset && column === 'gathering.team'
+                    ? window.getObservationTeam(properties) : properties[column];
+                cell.textContent = formatDatasetTableValue(value);
             }
             row.appendChild(cell);
         });
@@ -386,7 +400,7 @@ function renderDatasetTable(body, datasetName, features) {
     if (title) title.textContent = `${datasetName} (${features.length})`;
 }
 
-window.openDatasetTable = async function(datasetId, datasetName) {
+window.openDatasetTable = async function(datasetId, datasetName, isLajiDataset = false) {
     closePopup();
     // Reset sort state for new table
     datasetTableSortState.sortBy = null;
@@ -423,7 +437,7 @@ window.openDatasetTable = async function(datasetId, datasetName) {
         } while (page <= totalPages);
 
         if (requestId === popupRequestId && body.isConnected) {
-            renderDatasetTable(body, datasetName, features);
+            renderDatasetTable(body, datasetName, features, isLajiDataset);
         }
     } catch (error) {
         if (requestId === popupRequestId && body.isConnected) {

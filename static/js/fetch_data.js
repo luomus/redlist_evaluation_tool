@@ -26,6 +26,50 @@ function updateProgressSummary(pagesFetched, totalRecords, totalTime, logElement
     logElement.appendChild(summary);
 }
 
+function prepareLajiProperties(properties) {
+    const habitatDescriptions = [];
+    for (const level of ['unit', 'gathering']) {
+        const prefix = `${level}.facts`;
+        const facts = [];
+        if (Array.isArray(properties[prefix])) facts.push(...properties[prefix]);
+        const names = properties[`${prefix}.fact`];
+        const values = properties[`${prefix}.value`];
+        if (Array.isArray(names)) {
+            names.forEach((fact, index) => facts.push({ fact, value: Array.isArray(values) ? values[index] : values }));
+        } else if (names) {
+            facts.push({ fact: names, value: values });
+        }
+        for (const key of Object.keys(properties)) {
+            const match = key.match(new RegExp(`^${level}\\.facts\\[(\\d+)\\]\\.fact$`));
+            if (match) facts.push({ fact: properties[key], value: properties[`${prefix}[${match[1]}].value`] });
+        }
+        for (const fact of facts) {
+            if (fact && typeof fact.fact === 'string' &&
+                /(?:^|\/)MY\.habitatDescription$/.test(fact.fact) && fact.value) {
+                habitatDescriptions.push(fact.value);
+            }
+        }
+        for (const key of Object.keys(properties)) {
+            if (key === prefix || key.startsWith(`${prefix}.`) || key.startsWith(`${prefix}[`)) delete properties[key];
+        }
+    }
+    if (habitatDescriptions.length) {
+        properties['habitatDescription'] = habitatDescriptions.join(', ');
+    }
+
+    const tagKey = 'unit.interpretations.effectiveTags';
+    const tags = [];
+    if (Array.isArray(properties[tagKey])) tags.push(...properties[tagKey]);
+    else if (properties[tagKey]) tags.push(properties[tagKey]);
+    for (const key of Object.keys(properties)) {
+        if (/^unit\.interpretations\.effectiveTags\[\d+\]$/.test(key)) {
+            tags.push(properties[key]);
+            delete properties[key];
+        }
+    }
+    if (tags.length) properties[tagKey] = tags.join(', ');
+}
+
 // Fetch all pages of data
 async function fetchAllPages(searchParams, logElement) {
     const allResults = [];
@@ -45,14 +89,14 @@ async function fetchAllPages(searchParams, logElement) {
                 `page=${currentPage}&` +
                 `mx_id=${encodeURIComponent(window.MX_ID)}&` +
                 `countryId=ML.206&` +
-                `selected=unit.interpretations.recordQuality,document.linkings.collectionQuality,unit.linkings.taxon.taxonomicOrder,unit.abundanceString,gathering.displayDateTime,gathering.interpretations.countryDisplayname,gathering.interpretations.biogeographicalProvinceDisplayname,gathering.locality,document.collectionId,document.documentId,gathering.team,unit.linkings.taxon.vernacularName,unit.linkings.taxon.scientificName,unit.linkings.taxon.cursiveName,unit.linkings.taxon.latestRedListStatusFinland,unit.linkings.taxon.primaryHabitat,gathering.conversions.dayOfYearBegin,gathering.conversions.dayOfYearEnd,unit.det,unit.abundanceUnit,unit.interpretations.individualCount,unit.lifeStage,unit.sex,unit.atlasCode,unit.atlasClass,gathering.interpretations.coordinateAccuracy,gathering.conversions.wgs84WKT,unit.recordBasis,unit.notes,unit.unitId,unit.linkings.taxon.occurrenceCountFinland,unit.unitId,document.documentId&` +
+                `selected=unit.interpretations.recordQuality,unit.interpretations.effectiveTags,document.linkings.collectionQuality,unit.abundanceString,gathering.displayDateTime,gathering.interpretations.biogeographicalProvinceDisplayname,gathering.locality,document.collectionId,document.documentId,gathering.team,gathering.facts.fact,gathering.facts.value,unit.facts.fact,unit.facts.value,unit.linkings.taxon.vernacularName,unit.linkings.taxon.scientificName,unit.det,unit.interpretations.individualCount,unit.lifeStage,unit.sex,unit.atlasCode,unit.atlasClass,gathering.interpretations.coordinateAccuracy,gathering.conversions.wgs84WKT,unit.recordBasis,unit.notes,unit.unitId&` +
                 `crs=WGS84&` +
                 `featureType=ORIGINAL_FEATURE&` +
                 `format=geojson`;
 
-            // Add original parameters from the input URL (skip page, pageSize, target and access_token)
+            // Add original parameters, except those controlled by this request.
             searchParams.forEach((value, key) => {
-                if (key !== "page" && key !== "pageSize" && key !== "access_token" && key !== "target" && key !== "mx_id") {
+                if (key !== "page" && key !== "pageSize" && key !== "access_token" && key !== "target" && key !== "mx_id" && key !== "selected") {
                     apiQuery += `&${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
                 }
             });
@@ -117,6 +161,7 @@ async function fetchAllPages(searchParams, logElement) {
             
             // Add features to our collection
             if (data.features && data.features.length > 0) {
+                data.features.forEach(feature => prepareLajiProperties(feature.properties));
                 allResults.push(...data.features);
                 totalRecords += data.features.length;
             }

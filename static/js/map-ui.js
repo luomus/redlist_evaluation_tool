@@ -433,19 +433,7 @@ function createPopupContent(properties, opts) {
     const unitID = properties['unit.unitId'];
     const coordinateAccuracy = properties['gathering.interpretations.coordinateAccuracy'];
     const collectionID = properties['document.collectionId']
-    const team = (() => {
-        const props = properties || {};
-        // Collect keys like 'gathering.team[0]', 'gathering.team[1]', ...
-        const keys = Object.keys(props).filter(k => /^gathering\.team\[\d+\]$/.test(k));
-        if (keys.length) {
-            return keys
-                .map(k => props[k])
-                .filter(v => v !== undefined && v !== null && String(v).trim() !== '')
-                .join(', ');
-        }
-        // Fallbacks: single indexed key, or plain 'gathering.team'
-        return props['gathering.team[0]'] || props['gathering.team'] || null;
-    })();
+    const team = window.getObservationTeam(properties);
 
     if (scientificName) {
         content += `<strong>${window.getObservationFieldLabel('unit.linkings.taxon.scientificName')}:</strong> ${scientificName}<br>`;
@@ -474,7 +462,7 @@ function createPopupContent(properties, opts) {
         content += `<strong>${window.getObservationFieldLabel('gathering.team')}:</strong> ${team}<br>`;
     }
     if (coordinateAccuracy) {
-        content += `<strong>${window.getObservationFieldLabel('gathering.interpretations.coordinateAccuracy')}:</strong> ${coordinateAccuracy} m<br>`;
+        content += `<strong>${window.getObservationFieldLabel('gathering.interpretations.coordinateAccuracy')}:</strong> ${coordinateAccuracy}<br>`;
     }
     if (collectionID) {
         // Make Collection ID a link to a collection page (opens in a new tab)

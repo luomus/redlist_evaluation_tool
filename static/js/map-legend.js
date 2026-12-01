@@ -231,7 +231,7 @@ window.createLegendControl = function() {
     }
 
     // Helper function to add a dataset item to the legend
-    function addDatasetItemToLegend(list, dsId, dsName, dsCount) {
+    function addDatasetItemToLegend(list, dsId, dsName, dsCount, isLajiDataset = false) {
         const safe = sanitizeDomId(dsId);
         window.datasetLayers = window.datasetLayers || {};
         if (!window.datasetLayers[dsId]) {
@@ -267,7 +267,7 @@ window.createLegendControl = function() {
         tableBtn.onclick = function(e) {
             e.stopPropagation();
             if (window.openDatasetTable) {
-                window.openDatasetTable(dsId, dsName);
+                window.openDatasetTable(dsId, dsName, isLajiDataset);
             }
         };
         
@@ -354,7 +354,7 @@ window.createLegendControl = function() {
             datasets.forEach(ds => {
                 const dsId = ds.dataset_id || ds.id || ds.name;
                 const dsName = ds.dataset_name || ds.name || dsId;
-                addDatasetItemToLegend(list, dsId, dsName, ds.count || 0);
+                addDatasetItemToLegend(list, dsId, dsName, ds.count || 0, Boolean(ds.dataset_url));
             });
 
             // Also list any existing datasetLayers not returned by server

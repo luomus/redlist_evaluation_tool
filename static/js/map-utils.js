@@ -9,10 +9,12 @@ const observationFieldLabels = Object.freeze({
     'gathering.displayDateTime': 'Päivämäärä',
     'unit.interpretations.individualCount': 'Lukumäärä',
     'unit.interpretations.recordQuality': 'Havainnon laatu',
+    'unit.interpretations.effectiveTags': 'Laadunvalvontatagit',
+    'habitatDescription': 'Elinympäristön kuvaus',
     'unit.recordBasis': 'Havaintotapa',
     'unit.unitId': 'Havainnon tunniste',
     'gathering.team': 'Havainnoijat',
-    'gathering.interpretations.coordinateAccuracy': 'Koordinaattien tarkkuus',
+    'gathering.interpretations.coordinateAccuracy': 'Koordinaattitarkkuus (m)',
     'document.collectionId': 'Aineiston tunnus',
     'unit.abundanceString': 'Määrä',
     'gathering.interpretations.biogeographicalProvinceDisplayname': 'Eliömaakunta',
@@ -46,7 +48,6 @@ const observationFieldLabels = Object.freeze({
     'gathering.conversions.eurefCenterPoint.lat': 'ETRS-TM35FIN N',
     'gathering.conversions.eurefCenterPoint.lon': 'ETRS-TM35FIN E',
     'gathering.conversions.wgs84WKT': 'WGS84 WKT',
-    'unit.abundanceUnit': 'Määrän yksikkö',
     'unit.linkings.taxon.primaryHabitat.habitat': 'Ensisijainen biotooppi',
     'unit.atlasClass': 'Atlasluokka',
     'unit.atlasCode': 'Atlaskoodi',
@@ -71,6 +72,14 @@ window.getObservationFieldLabel = function(field) {
     return Object.prototype.hasOwnProperty.call(observationFieldLabels, key)
         ? observationFieldLabels[key]
         : field;
+};
+
+window.getObservationTeam = function(properties) {
+    const keys = Object.keys(properties)
+        .filter(key => /^gathering\.team\[\d+\]$/.test(key))
+        .sort((a, b) => Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0]));
+    const values = [properties['gathering.team'], ...keys.map(key => properties[key])];
+    return values.flat().filter(value => value != null && String(value).trim() !== '').join(', ');
 };
 
 /**
