@@ -274,6 +274,7 @@ function createHistoryEventElement(event) {
         point_deleted: 'Havaintopiste poistettu',
         csv_imported: 'CSV ladattu',
         excel_imported: 'Excel ladattu',
+        gis_imported: 'GIS-tiedosto ladattu',
         dataset_deleted: 'Aineisto poistettu'
     };
     const entry = document.createElement('article');

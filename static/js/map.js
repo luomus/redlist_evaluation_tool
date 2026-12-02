@@ -846,21 +846,29 @@ async function saveDataForMap() {
         await window.refreshDatasetLegend();
     }}
 
-// Upload CSV, TSV or Excel file
+// Upload tabular or spatial file
 async function uploadCsvForMap() {
     const fileInput = document.getElementById('csvFileInput');
     const crsInput = document.getElementById('csvCrs');
-    if (!fileInput || !fileInput.files.length || !crsInput || !crsInput.value) {
-        const progressDiv = document.getElementById('csvProgress');
-        const progressLog = document.getElementById('csvProgressLog');
+    const progressDiv = document.getElementById('csvProgress');
+    const progressLog = document.getElementById('csvProgressLog');
+    const hasFile = fileInput && fileInput.files.length;
+    const extension = hasFile ? fileInput.files[0].name.split('.').pop().toLowerCase() : '';
+    const isGis = ['gpkg', 'geojson', 'json', 'zip'].includes(extension);
+    const gisCrsInputs = document.querySelectorAll('#gisCrsContainer select');
+    let missingCrs = !isGis && (!crsInput || !crsInput.value);
+    for (const input of gisCrsInputs) {
+        if (!input.value) missingCrs = true;
+    }
+    if (!hasFile || missingCrs) {
         if (progressDiv) {
             progressDiv.style.display = 'block';
             progressDiv.classList.add('csv-progress-error');
         }
         if (progressLog) {
             progressLog.innerHTML = '';
-            const message = !fileInput || !fileInput.files.length
-                ? 'Valitse CSV- tai Excel-tiedosto'
+            const message = !hasFile
+                ? 'Valitse tiedosto'
                 : 'Valitse tiedoston koordinaattijärjestelmä';
             addProgressLog('Virhe: ' + message, 'error', progressLog);
         }
@@ -868,10 +876,14 @@ async function uploadCsvForMap() {
     }
     const form = new FormData();
     form.append('file', fileInput.files[0]);
-    form.append('crs', crsInput.value);
+    if (isGis) {
+        const layerCrs = Object.create(null);
+        for (const input of gisCrsInputs) layerCrs[input.dataset.layer] = input.value;
+        form.append('layer_crs', JSON.stringify(layerCrs));
+    } else {
+        form.append('crs', crsInput.value);
+    }
 
-    const progressDiv = document.getElementById('csvProgress');
-    const progressLog = document.getElementById('csvProgressLog');
     if (progressDiv) {
         progressDiv.style.display = 'block';
         progressDiv.classList.remove('csv-progress-error');
@@ -879,8 +891,7 @@ async function uploadCsvForMap() {
     if (progressLog) progressLog.innerHTML = '<div>Ladataan...</div>';
 
     try {
-        const extension = fileInput.files[0].name.split('.').pop().toLowerCase();
-        const endpoint = ['xlsx', 'xls'].includes(extension) ? 'upload_excel' : 'upload_csv';
+        const endpoint = isGis ? 'upload_gis' : (['xlsx', 'xls'].includes(extension) ? 'upload_excel' : 'upload_csv');
         const resp = await fetch(`/api/taxons/${datasetId}/${endpoint}`, {
             method: 'POST',
             body: form
@@ -890,16 +901,17 @@ async function uploadCsvForMap() {
             if (progressLog) progressLog.innerHTML += `<div style="color:green;">✓ Ladattu ${result.count} havaintoa</div>`;
             if (progressLog) addProgressLog(`✓ Ladattu ${result.count} havaintoa`, 'success', progressLog);
             if (result.skipped_rows && progressLog) {
-                addProgressLog(`Ohitettu ${result.skipped_rows} riviä: ${result.parse_errors.join('; ')}`, 'error', progressLog);
+                addProgressLog(`Ohitettu ${result.skipped_rows} riviä tai kohdetta: ${result.parse_errors.join('; ')}`, 'error', progressLog);
             }
             if (result.outside_finland_count && progressLog) {
                 addProgressLog(
-                    `Varoitus: ${result.outside_finland_count} havainnon geometria on kokonaan tai osittain Suomen likimääräisen rajauslaatikon ulkopuolella (esimerkkirivit: ${result.outside_finland_rows.join(', ')}). Tarkista koordinaattijärjestelmä. Havainnot on tallennettu; voit tarvittaessa poistaa aineiston ja ladata sen uudelleen.`,
+                    `Varoitus: ${result.outside_finland_count} havainnon geometria on kokonaan tai osittain Suomen likimääräisen rajauslaatikon ulkopuolella (esimerkit: ${result.outside_finland_rows.join(', ')}). Tarkista koordinaattijärjestelmä. Havainnot on tallennettu; voit tarvittaessa poistaa aineiston ja ladata sen uudelleen.`,
                     'error', progressLog
                 );
             }
             fileInput.value = '';
             crsInput.value = '';
+            document.getElementById('gisCrsContainer').replaceChildren();
             document.getElementById('csvPreview').style.display = 'none';
             // Reload observations on the map without refreshing the page
             await reloadMapObservations();
@@ -910,7 +922,23 @@ async function uploadCsvForMap() {
             if (!result.skipped_rows && !result.outside_finland_count) setTimeout(() => closePopup(), 1500);
         } else {
             if (progressDiv) progressDiv.classList.add('csv-progress-error');
-            if (progressLog) addProgressLog('Virhe: ' + result.error, 'error', progressLog);
+            if (result.missing_crs_layers && result.missing_crs_layers.length) {
+                const container = document.getElementById('gisCrsContainer');
+                container.replaceChildren();
+                result.missing_crs_layers.forEach((layer, index) => {
+                    const row = document.createElement('p');
+                    const label = document.createElement('label');
+                    const select = crsInput.cloneNode(true);
+                    select.id = `gisCrs-${index}`;
+                    select.value = '';
+                    select.dataset.layer = layer;
+                    label.htmlFor = select.id;
+                    label.textContent = `Valitse koordinaattijärjestelmä tasolle ${layer}: `;
+                    row.append(label, select);
+                    container.appendChild(row);
+                });
+                if (progressLog) addProgressLog('Valitse puuttuvat koordinaattijärjestelmät ja lataa tiedosto uudelleen.', 'error', progressLog);
+            } else if (progressLog) addProgressLog('Virhe: ' + result.error, 'error', progressLog);
         }
     } catch (err) {
         console.error('Upload error:', err);

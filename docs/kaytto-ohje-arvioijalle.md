@@ -25,20 +25,22 @@ Voit ladata aineistoa Laji.fi:stä tai omalta koneeltasi. Voit myös ladata usei
 
 Hakuun voi sisältyä enintään 10 000 havaintoa. Jos raja ylittyy, rajaa hakua laji.fi:ssä esimerkiksi ajan, alueen, aineiston tai laadun perusteella.
 
-### Lataa CSV tai Excel koneelta
+### Lataa tiedosto koneelta
 
-Valitse **Lataa CSV tai Excel koneelta** ja vedä tiedosto ikkunaan tai valitse se koneeltasi. Valitse jokaista latausta varten tiedoston koordinaattijärjestelmä: WGS84 (EPSG:4326), ETRS-TM35FIN (EPSG:3067) tai YKJ (EPSG:2393). Kaikkien tiedoston koordinaattien tulee olla samassa järjestelmässä. Tuetut muodot ovat UTF-8-koodattu CSV tai TSV sekä Excel (.xlsx tai .xls). CSV- ja TSV-tiedostojen erotin tunnistetaan automaattisesti.
+Valitse **Lataa tiedosto koneelta** ja vedä tiedosto ikkunaan tai valitse se koneeltasi. Tuetut muodot ovat UTF-8-koodattu CSV tai TSV, Excel (.xlsx tai .xls), GeoPackage (.gpkg), GeoJSON (.geojson tai .json) ja ZIP-pakattu Shapefile (.zip).
+
+CSV-, TSV- ja Excel-tiedostolle on valittava koordinaattijärjestelmä: WGS84 (EPSG:4326), ETRS-TM35FIN (EPSG:3067) tai YKJ (EPSG:2393). Kaikkien tiedoston koordinaattien tulee olla samassa järjestelmässä. CSV- ja TSV-tiedostojen erotin tunnistetaan automaattisesti.
 
 Excel-tiedostosta luetaan ensimmäinen laskentataulukko. Ensimmäisellä rivillä tulee olla sarakkeiden nimet, ja havaintojen tulee alkaa toiselta riviltä. Käytä koordinaateissa arvoja, älä kaavoja. Päivämäärät ja muut taustatiedot tallennetaan tekstinä kuten CSV-tuonnissa.
 
-Jokaisella laskentaan tulevalla rivillä täytyy olla sijaintitieto jommallakummalla seuraavista tavoista:
+Jokaisella CSV-, TSV- tai Excel-tiedoston laskentaan tulevalla rivillä täytyy olla sijaintitieto jommallakummalla seuraavista tavoista:
 
 - WKT-geometria sarakkeessa `wkt`, `geometry`, `geom`, `geom_wkt`, `wgs84 wkt`, `wgs84wkt`, `geometry_wkt` tai `footprintWKT`. WKT voi olla piste, viiva tai alue.
 - Pistehavaintojen pohjois- ja itäkoordinaatit omissa sarakkeissaan. Pohjoiskoordinaatin (WGS84: leveysaste) sarakkeen nimi voi olla `lat`, `latitude`, `y` tai `decimalLatitude`; itäkoordinaatin (WGS84: pituusaste) `lon`, `lng`, `longitude`, `x` tai `decimalLongitude`. Sarakkeiden nimissä kirjainkoolla ei ole merkitystä. ETRS-TM35FIN- ja YKJ-koordinaatit ilmoitetaan metreinä.
 
 Käytä vain yhtä tapaa koordinaateille, per tiedosto!
 
-Muut sarakkeet säilyvät havaintojen taustatietoina. Riville, jolta puuttuu kelvollinen sijainti, ei muodostu karttahavaintoa; ohitettujen rivien määrä ja enintään kolme ensimmäistä virhettä näytetään latauksen jälkeen.
+Muut sarakkeet ja GIS-kohteiden ominaisuudet säilyvät havaintojen taustatietoina. Riville tai kohteelle, jolta puuttuu kelvollinen sijainti, ei muodostu karttahavaintoa; ohitettujen rivien tai kohteiden määrä ja enintään kolme ensimmäistä virhettä näytetään latauksen jälkeen.
 
 Esimerkki pistehavainnoista:
 

@@ -504,7 +504,7 @@ function openCsvUploadPopup() {
         <div class="csv-container">
             <div class="csv-requirements-info">
                 <h3>Tiedoston vaatimukset</h3>
-                <p><strong>Koordinaatit:</strong> Tiedostossa tulee olla joko:</p>
+                <p><strong>CSV, TSV ja Excel:</strong> Tiedostossa tulee olla joko:</p>
                 <ul>
                     <li><strong>WKT-geometria</strong> sarakkeessa nimeltään: <code>wkt</code>, <code>geometry</code>, <code>geom</code>, <code>geom_wkt</code>, <code>wgs84 wkt</code>, <code>wgs84wkt</code>, <code>geometry_wkt</code> tai <code>footprintWKT</code></li>
                     <li><strong>TAI koordinaatit kahdessa sarakkeessa</strong>, jos havainnot ovat pisteitä. Tuetut sarakkeiden nimet:
@@ -514,15 +514,17 @@ function openCsvUploadPopup() {
                         </ul>
                     </li>
                 </ul>
-                <p><strong>Muoto:</strong> CSV, TSV tai Excel (.xlsx, .xls). CSV- ja TSV-tiedostojen erotin tunnistetaan automaattisesti.</p>
+                <p><strong>Valittavat koordinaattijärjestelmät:</strong> WGS84 (EPSG:4326), ETRS-TM35FIN (EPSG:3067) ja YKJ (EPSG:2393). Valinta koskee CSV-, TSV- ja Excel-tiedostoja sekä GIS-tasoja, joiden koordinaattijärjestelmää ei voida lukea.</p>
+                <p><strong>Muodot:</strong> CSV, TSV, Excel (.xlsx, .xls), GeoPackage (.gpkg), GeoJSON (.geojson, .json) tai yksi Shapefile ZIP-tiedostossa (.zip). CSV- ja TSV-tiedostojen erotin tunnistetaan automaattisesti.</p>
                 <p><strong>Koodaus (CSV ja TSV):</strong> UTF-8</p>
                 <p><strong>Excel:</strong> Ensimmäinen laskentataulukko luetaan. Ensimmäisellä rivillä tulee olla sarakkeiden nimet. Käytä koordinaateissa arvoja, älä kaavoja.</p>
+                <p><strong>GIS-tiedostot:</strong> Koordinaattijärjestelmä luetaan tiedostosta. Jos se puuttuu, valitse se erikseen kullekin tasolle. GeoPackagen kaikki paikkatietotasot ladataan. Shapefile-ZIP:n tulee sisältää .shp-, .shx- ja .dbf-tiedostot sekä mielellään .prj-tiedosto.</p>
                 <p><strong>Esimerkki:</strong></p>
                 <pre style="background-color: #f5f5f5; padding: 8px; border-radius: 4px; font-size: 12px; overflow-x: auto;">lat,lon,nimi,paivays
 60.1699,24.9384,Havainto 1,2024-01-15
 60.1700,24.9385,Havainto 2,2024-01-16</pre>
             </div>
-            <p>
+            <p id="csvCrsContainer" hidden>
                 <label for="csvCrs">Tiedoston koordinaattijärjestelmä (pakollinen):</label>
                 <select id="csvCrs" required>
                     <option value="">Valitse koordinaattijärjestelmä</option>
@@ -531,18 +533,19 @@ function openCsvUploadPopup() {
                     <option value="EPSG:2393">YKJ / KKJ yhtenäiskoordinaatisto (EPSG:2393)</option>
                 </select>
             </p>
+            <div id="gisCrsContainer"></div>
             <div class="csv-drop-zone" id="dropZone" ondrop="handleCsvDrop(event)" ondragover="event.preventDefault();event.target.classList.add('csv-drop-zone--hover')" ondragleave="event.target.classList.remove('csv-drop-zone--hover')">
                 <div class="csv-drop-zone-icon">📤</div>
-                <p class="csv-drop-zone-text-main">Vedä ja pudota CSV- tai Excel-tiedosto tähän</p>
+                <p class="csv-drop-zone-text-main">Vedä ja pudota tiedosto tähän</p>
                 <p class="csv-drop-zone-text-sub">tai klikkaa valitaksesi tiedoston</p>
-                <input type="file" id="csvFileInput" accept=".csv,.tsv,.xlsx,.xls" onchange="handleCsvFileSelect(event)">
+                <input type="file" id="csvFileInput" accept=".csv,.tsv,.xlsx,.xls,.gpkg,.geojson,.json,.zip" onchange="handleCsvFileSelect(event)">
             </div>
             <div id="csvPreview">
                 <div class="csv-preview-info">
                     <strong id="csvFileName"></strong><br>
                     <small id="csvFileSize"></small>
                 </div>
-                <button onclick="document.getElementById('csvFileInput').value=''; document.getElementById('csvPreview').style.display='none';" class="btn-csv-remove">Poista valinta</button>
+                <button onclick="clearUploadSelection()" class="btn-csv-remove">Poista valinta</button>
                 <button onclick="uploadCsvForMap()" class="btn-csv-upload-action">Lataa tiedosto</button>
             </div>
             <div id="csvProgress">
@@ -551,7 +554,7 @@ function openCsvUploadPopup() {
             </div>
         </div>
     `;
-    createPopupWindow('Lataa CSV tai Excel koneelta', content);
+    createPopupWindow('Lataa tiedosto koneelta', content);
     document.getElementById('dropZone').onclick = () => document.getElementById('csvFileInput').click();
 }
 
@@ -574,10 +577,25 @@ function handleCsvDrop(e) {
 function handleCsvFileSelect(e) {
     const file = e.target.files[0];
     if (file) {
+        const extension = file.name.split('.').pop().toLowerCase();
+        const isGis = ['gpkg', 'geojson', 'json', 'zip'].includes(extension);
+        document.getElementById('csvCrsContainer').hidden = isGis;
+        document.getElementById('csvCrs').value = '';
+        document.getElementById('gisCrsContainer').replaceChildren();
+        document.getElementById('csvProgress').style.display = 'none';
         document.getElementById('csvFileName').textContent = file.name;
         document.getElementById('csvFileSize').textContent = (file.size / 1024).toFixed(2) + ' KB';
         document.getElementById('csvPreview').style.display = 'block';
     }
+}
+
+function clearUploadSelection() {
+    document.getElementById('csvFileInput').value = '';
+    document.getElementById('csvPreview').style.display = 'none';
+    document.getElementById('csvCrsContainer').hidden = true;
+    document.getElementById('csvCrs').value = '';
+    document.getElementById('gisCrsContainer').replaceChildren();
+    document.getElementById('csvProgress').style.display = 'none';
 }
 
 /**

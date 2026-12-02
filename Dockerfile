@@ -7,7 +7,7 @@ WORKDIR /app
 
 COPY requirements.txt /app/
 RUN apt-get update \
- && apt-get install -y --no-install-recommends build-essential \
+ && apt-get install -y --no-install-recommends build-essential libexpat1 \
  && rm -rf /var/lib/apt/lists/* \
  && pip install --no-cache-dir -r requirements.txt
 

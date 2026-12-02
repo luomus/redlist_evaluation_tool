@@ -3,18 +3,23 @@ import csv
 import io
 import json
 import math
+import shutil
 from datetime import datetime
 from functools import partial
 from pathlib import Path
-from zipfile import BadZipFile
+from tempfile import TemporaryDirectory
+from zipfile import BadZipFile, ZipFile
 from xml.etree.ElementTree import ParseError
+import fiona
+from fiona.errors import FionaError
 from flask import Blueprint, jsonify, request, make_response, current_app
 from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 import xlrd
-from pyproj import Transformer
+from pyproj import CRS, Transformer
 from pyproj.exceptions import ProjError
 from sqlalchemy import text, insert
+from shapely.errors import GEOSException
 from shapely.geometry import Point, shape
 from shapely import get_coordinates, wkt as shapely_wkt
 from shapely.ops import transform
@@ -36,6 +41,59 @@ LON_COLUMNS = ['lon', 'lng', 'longitude', 'x', 'decimallongitude']
 SKIP_CSV_KEYS = LAT_COLUMNS + LON_COLUMNS + WKT_COLUMNS
 UPLOAD_CRS = {'EPSG:4326', 'EPSG:3067', 'EPSG:2393'}
 FINLAND_BOUNDS = (19.0, 59.4, 31.6, 70.1)
+
+
+def _convert_import_geometry(geometry, transformer):
+    if geometry.is_empty:
+        raise ValueError("Empty geometry")
+    for x, y in get_coordinates(geometry):
+        if not math.isfinite(x) or not math.isfinite(y):
+            raise ValueError("Non-finite coordinates")
+    geometry = transform(partial(transformer.transform, errcheck=True), geometry)
+    for x, y in get_coordinates(geometry):
+        if not math.isfinite(x) or not math.isfinite(y) or not -180 <= x <= 180 or not -90 <= y <= 90:
+            raise ValueError("Coordinates outside WGS84 bounds")
+    return geometry
+
+
+def _outside_finland(geometry):
+    minx, miny, maxx, maxy = geometry.bounds
+    west, south, east, north = FINLAND_BOUNDS
+    return minx < west or miny < south or maxx > east or maxy > north
+
+
+def _save_uploaded_features(mx_id, dataset_id, dataset_name, features, event_type, details):
+    with Session() as db:
+        taxon = db.query(Taxon).filter_by(mx_id=mx_id).first()
+        if not taxon:
+            return False
+        current_time = datetime.utcnow()
+        observations = []
+        for feature in features:
+            geom = shape(feature['geometry']).wkt
+            properties = feature.get('properties') or {}
+            observations.append({
+                'taxon_id': taxon.id,
+                'dataset_id': str(dataset_id),
+                'dataset_name': dataset_name,
+                'dataset_url': '',
+                'created_at': current_time,
+                'properties': properties,
+                'excluded': is_zero_observation(properties),
+                'geometry': f'SRID=4326;{geom}',
+            })
+        try:
+            for i in range(0, len(observations), 1000):
+                db.execute(insert(Observation), observations[i:i + 1000])
+            record_audit_event(
+                db, taxon_id=taxon.id, event_type=event_type,
+                dataset_id=str(dataset_id), dataset_name=dataset_name, details=details,
+            )
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+    return True
 
 
 def _observation_ids_authorized(db, ids):
@@ -460,23 +518,13 @@ def upload_csv(mx_id):
                 geom_obj = Point(lonf, latf)
 
             try:
-                if geom_obj.is_empty:
-                    raise ValueError("Empty geometry")
-                for x, y in get_coordinates(geom_obj):
-                    if not math.isfinite(x) or not math.isfinite(y):
-                        raise ValueError("Non-finite coordinates")
-                geom_obj = transform(partial(transformer.transform, errcheck=True), geom_obj)
-                for x, y in get_coordinates(geom_obj):
-                    if not math.isfinite(x) or not math.isfinite(y) or not -180 <= x <= 180 or not -90 <= y <= 90:
-                        raise ValueError("Coordinates outside WGS84 bounds")
+                geom_obj = _convert_import_geometry(geom_obj, transformer)
             except (ProjError, ValueError, OverflowError) as e:
                 parse_errors.append(f"Row {row_num}: Invalid coordinates for {source_crs}: {e}")
                 continue
             feature_geometry = geom_obj.__geo_interface__
 
-            minx, miny, maxx, maxy = geom_obj.bounds
-            west, south, east, north = FINLAND_BOUNDS
-            if minx < west or miny < south or maxx > east or maxy > north:
+            if _outside_finland(geom_obj):
                 outside_finland_rows.append(row_num)
 
             props = {k: v for k, v in (row or {}).items()
@@ -492,65 +540,211 @@ def upload_csv(mx_id):
             print(f"CSV upload failed: {error_msg}")
             return jsonify({"success": False, "error": error_msg}), 400
 
-        with Session() as db:
-            taxon = db.query(Taxon).filter_by(mx_id=mx_id).first()
-            if not taxon:
-                return jsonify({"success": False, "error": "Taxon not found"}), 404
-
-            current_time = datetime.utcnow()
-            observations = []
-            for feature in features:
-                geom = None
-                if feature.get('geometry'):
-                    geom = shape(feature['geometry']).wkt
-                properties = feature.get('properties') or {}
-                observations.append({
-                    'taxon_id': taxon.id,
-                    'dataset_id': str(dataset_id),
-                    'dataset_name': dataset_name,
-                    'dataset_url': '',
-                    'created_at': current_time,
-                    'properties': properties,
-                    'excluded': is_zero_observation(properties),
-                    'geometry': (f'SRID=4326;{geom}' if geom else None)
-                })
-
-            chunk_size = 1000
-            total_inserted = 0
-            try:
-                for i in range(0, len(observations), chunk_size):
-                    chunk = observations[i:i + chunk_size]
-                    db.execute(insert(Observation), chunk)
-                    total_inserted += len(chunk)
-                record_audit_event(
-                    db,
-                    taxon_id=taxon.id,
-                    event_type='excel_imported' if is_excel else 'csv_imported',
-                    dataset_id=str(dataset_id),
-                    dataset_name=dataset_name,
-                    details={
-                        'filename': f.filename,
-                        'source_crs': source_crs,
-                        'accepted_rows': total_inserted,
-                        'skipped_rows': len(parse_errors),
-                    },
-                )
-                db.commit()
-                return jsonify({
-                    "success": True,
-                    "count": total_inserted,
-                    "dataset_id": str(dataset_id),
-                    "skipped_rows": len(parse_errors),
-                    "parse_errors": parse_errors[:3],
-                    "outside_finland_count": len(outside_finland_rows),
-                    "outside_finland_rows": outside_finland_rows[:3],
-                })
-            except Exception as e:
-                db.rollback()
-                raise e
+        details = {
+            'filename': f.filename,
+            'source_crs': source_crs,
+            'accepted_rows': len(features),
+            'skipped_rows': len(parse_errors),
+        }
+        if not _save_uploaded_features(mx_id, dataset_id, dataset_name, features,
+                                       'excel_imported' if is_excel else 'csv_imported', details):
+            return jsonify({"success": False, "error": "Taxon not found"}), 404
+        return jsonify({
+            "success": True,
+            "count": len(features),
+            "dataset_id": str(dataset_id),
+            "skipped_rows": len(parse_errors),
+            "parse_errors": parse_errors[:3],
+            "outside_finland_count": len(outside_finland_rows),
+            "outside_finland_rows": outside_finland_rows[:3],
+        })
     except Exception as e:
         current_app.logger.exception("Failed to upload observations")
         return jsonify({"success": False, "error": str(e)}), 500
+
+
+def _extract_shapefile(archive_path, directory):
+    with ZipFile(archive_path) as archive:
+        members = {}
+        shapefiles = []
+        for member in archive.infolist():
+            if member.is_dir():
+                continue
+            name = member.filename.casefold()
+            if name in members:
+                raise ValueError("ZIP contains duplicate filenames")
+            members[name] = member
+            if name.endswith('.shp'):
+                shapefiles.append(name)
+        if len(shapefiles) != 1:
+            raise ValueError("ZIP must contain exactly one Shapefile")
+        base = shapefiles[0][:-4]
+        selected = []
+        for suffix in ('.shp', '.shx', '.dbf', '.prj', '.cpg'):
+            member = members.get(base + suffix)
+            if member:
+                selected.append((suffix, member))
+            elif suffix in ('.shp', '.shx', '.dbf'):
+                raise ValueError(f"Shapefile is missing {suffix}")
+        size = sum(member.file_size for _, member in selected)
+        if size > (current_app.config.get('MAX_CONTENT_LENGTH') or 100 * 1024 * 1024):
+            raise ValueError("Uncompressed Shapefile is too large")
+        for suffix, member in selected:
+            with archive.open(member) as source, (directory / ('layer' + suffix)).open('wb') as target:
+                shutil.copyfileobj(source, target)
+    return directory / 'layer.shp'
+
+
+def _geojson_features(path):
+    with path.open(encoding='utf-8-sig') as file:
+        data = json.load(file)
+    if not isinstance(data, dict):
+        raise ValueError("Invalid GeoJSON object")
+    if data.get('type') == 'FeatureCollection':
+        features = data.get('features')
+        if not isinstance(features, list):
+            raise ValueError("Invalid GeoJSON feature collection")
+        return features
+    if data.get('type') == 'Feature':
+        return [data]
+    if data.get('type') in ('Point', 'MultiPoint', 'LineString', 'MultiLineString',
+                            'Polygon', 'MultiPolygon', 'GeometryCollection'):
+        return [{'type': 'Feature', 'geometry': data, 'properties': {}}]
+    raise ValueError("Invalid GeoJSON type")
+
+
+@bp.route('/taxons/<string:mx_id>/upload_gis', methods=['POST'])
+@login_required
+def upload_gis(mx_id):
+    """Upload spatial layers using their CRS metadata, or a CRS selected for missing metadata."""
+    if not has_taxon_access(mx_id):
+        return taxon_access_denied()
+    f = request.files.get('file')
+    if not f or not f.filename:
+        return jsonify({"success": False, "error": "No file provided"}), 400
+    extension = Path(f.filename).suffix.lower()
+    drivers = {'.gpkg': 'GPKG', '.geojson': 'GeoJSON', '.json': 'GeoJSON', '.zip': 'ESRI Shapefile'}
+    if extension not in drivers:
+        return jsonify({"success": False, "error": "Unsupported GIS file format"}), 400
+    try:
+        layer_crs = json.loads(request.form.get('layer_crs', '{}'))
+        if not isinstance(layer_crs, dict):
+            raise ValueError("Invalid layer CRS selections")
+        for value in layer_crs.values():
+            if not isinstance(value, str) or value not in UPLOAD_CRS:
+                raise ValueError("Invalid layer CRS selection")
+
+        with TemporaryDirectory() as temp_dir:
+            directory = Path(temp_dir)
+            path = directory / ('upload' + extension)
+            f.save(path)
+            if extension == '.zip':
+                path = _extract_shapefile(path, directory)
+            driver = drivers[extension]
+            geojson_features = _geojson_features(path) if driver == 'GeoJSON' else None
+            layers = fiona.listlayers(path)
+            spatial_layers = []
+            missing_crs = []
+            transformers = {}
+            source_crs = {}
+            for layer in layers:
+                with fiona.open(path, layer=layer, enabled_drivers=[driver]) as source:
+                    if source.driver != driver:
+                        raise ValueError("File content does not match the selected format")
+                    if source.schema['geometry'] in (None, 'None'):
+                        continue
+                    spatial_layers.append(layer)
+                    crs = None
+                    transformer = None
+                    if source.crs_wkt:
+                        try:
+                            candidate = CRS.from_wkt(source.crs_wkt)
+                            if (candidate.is_geographic or candidate.is_projected) and not candidate.name.lower().startswith('undefined '):
+                                transformer = Transformer.from_crs(candidate, 'EPSG:4326', always_xy=True)
+                                crs = candidate
+                        except ProjError:
+                            pass
+                    if crs is None:
+                        if layer not in layer_crs:
+                            missing_crs.append(layer)
+                            continue
+                        crs = CRS.from_user_input(layer_crs[layer])
+                        transformer = Transformer.from_crs(crs, 'EPSG:4326', always_xy=True)
+                    transformers[layer] = transformer
+                    source_crs[layer] = crs.to_string()
+            if not spatial_layers:
+                raise ValueError("File contains no spatial layers")
+            if missing_crs:
+                return jsonify({
+                    "success": False,
+                    "error": "Coordinate reference system missing or unusable",
+                    "missing_crs_layers": missing_crs,
+                }), 400
+
+            features = []
+            parse_errors = []
+            outside_finland_rows = []
+            for layer in spatial_layers:
+                with fiona.open(path, layer=layer, enabled_drivers=[driver]) as source:
+                    layer_features = geojson_features if geojson_features is not None else source
+                    for index, feature in enumerate(layer_features, start=1):
+                        label = f"{layer}: {index}"
+                        try:
+                            if not hasattr(feature, 'get') or (geojson_features is not None and feature.get('type') != 'Feature'):
+                                raise ValueError("Invalid feature")
+                            feature_geometry = feature.get('geometry')
+                            if feature_geometry is None:
+                                raise ValueError("Missing geometry")
+                            geometry = _convert_import_geometry(shape(feature_geometry), transformers[layer])
+                            raw_properties = feature.get('properties')
+                            if raw_properties is not None and not hasattr(raw_properties, 'items'):
+                                raise ValueError("Invalid feature properties")
+                            properties = dict(raw_properties or {})
+                            json.dumps(properties, allow_nan=False)
+                        except (GEOSException, ProjError, ValueError, TypeError, OverflowError) as e:
+                            parse_errors.append(f"{label}: {e}")
+                            continue
+                        if _outside_finland(geometry):
+                            outside_finland_rows.append(label)
+                        features.append({
+                            'geometry': geometry.__geo_interface__,
+                            'properties': properties,
+                        })
+        if not features:
+            message = "No valid spatial features found"
+            if parse_errors:
+                message += f". First errors: {'; '.join(parse_errors[:3])}"
+            return jsonify({"success": False, "error": message}), 400
+
+        dataset_name = request.form.get('dataset_name') or request.form.get('dataset') or f.filename
+        dataset_id = request.form.get('dataset_id') or str(generate_id())
+        details = {
+            'filename': f.filename,
+            'source_crs': source_crs,
+            'accepted_rows': len(features),
+            'skipped_rows': len(parse_errors),
+        }
+        try:
+            if not _save_uploaded_features(mx_id, dataset_id, dataset_name, features, 'gis_imported', details):
+                return jsonify({"success": False, "error": "Taxon not found"}), 404
+        except Exception:
+            current_app.logger.exception("Failed to save GIS observations")
+            return jsonify({"success": False, "error": "Failed to save GIS observations"}), 500
+        return jsonify({
+            "success": True,
+            "count": len(features),
+            "dataset_id": str(dataset_id),
+            "skipped_rows": len(parse_errors),
+            "parse_errors": parse_errors[:3],
+            "outside_finland_count": len(outside_finland_rows),
+            "outside_finland_rows": outside_finland_rows[:3],
+        })
+    except (BadZipFile, FionaError, ValueError, RuntimeError, OSError) as e:
+        current_app.logger.warning("Invalid GIS upload: %s", e)
+        return jsonify({"success": False, "error": f"Invalid GIS file: {e}"}), 400
+    except Exception:
+        current_app.logger.exception("Failed to upload GIS observations")
+        return jsonify({"success": False, "error": "Failed to upload GIS observations"}), 500
 
 
 @bp.route('/taxons/<string:mx_id>/download_csv', methods=['GET'])
