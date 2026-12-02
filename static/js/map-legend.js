@@ -174,7 +174,7 @@ window.createLegendControl = function() {
                 <div><span class="legend-swatch no-accuracy"></span>Ei arvoa *</div>
             </div>
             <div class="legend-note">
-                (*) jos havaintoa ei ole tarkkuusarvoa, se näkyy kartalla oletusvärillä (punainen/harmaa).<br>
+                (*) jos havainnolla ei ole tarkkuusarvoa, se näkyy kartalla oletusvärillä (punainen/harmaa).<br>
                 punainen = analyysiin sisällytetty, harmaa = poistettu.
             </div>
         `;

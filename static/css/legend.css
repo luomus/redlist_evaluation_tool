@@ -102,12 +102,12 @@
     border: 1px solid #666;
 }
 
-.legend-swatch.accuracy-1-10 { background: #FFCCCC; }
-.legend-swatch.accuracy-11-100 { background: #FF9999; }
-.legend-swatch.accuracy-101-1000 { background: #FF6666; }
-.legend-swatch.accuracy-1001-10000 { background: #CC3333; }
-.legend-swatch.accuracy-10001-100000 { background: #8B0000; }
-.legend-swatch.no-accuracy { background: #fff; border-style: dashed; }
+.legend-swatch.accuracy-1-10 { background: #fee5d9; }
+.legend-swatch.accuracy-11-100 { background: #fcae91; }
+.legend-swatch.accuracy-101-1000 { background: #fb6a4a; }
+.legend-swatch.accuracy-1001-10000 { background: #de2d26; }
+.legend-swatch.accuracy-10001-100000 { background: #a50f15; }
+.legend-swatch.no-accuracy { background: #cc4141; border-color: #940000; }
 
 /* Legend note text */
 .legend-note {
