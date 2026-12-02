@@ -507,10 +507,10 @@ function openCsvUploadPopup() {
                 <p><strong>Koordinaatit:</strong> Tiedostossa tulee olla joko:</p>
                 <ul>
                     <li><strong>WKT-geometria</strong> sarakkeessa nimeltään: <code>wkt</code>, <code>geometry</code>, <code>geom</code>, <code>geom_wkt</code>, <code>wgs84 wkt</code>, <code>wgs84wkt</code>, <code>geometry_wkt</code> tai <code>footprintWKT</code></li>
-                    <li><strong>TAI Leveysaste ja Pituusaste</strong> sarakkeissa, jos havainnot vain pisteitä. Tuetut sarakkeiden nimet:
+                    <li><strong>TAI koordinaatit kahdessa sarakkeessa</strong>, jos havainnot ovat pisteitä. Tuetut sarakkeiden nimet:
                         <ul>
-                            <li>Leveysaste: <code>lat</code>, <code>latitude</code>, <code>y</code>, <code>decimalLatitude</code></li>
-                            <li>Pituusaste: <code>lon</code>, <code>lng</code>, <code>longitude</code>, <code>x</code>, <code>decimalLongitude</code></li>
+                            <li>Pohjoiskoordinaatti / leveysaste: <code>lat</code>, <code>latitude</code>, <code>y</code>, <code>decimalLatitude</code></li>
+                            <li>Itäkoordinaatti / pituusaste: <code>lon</code>, <code>lng</code>, <code>longitude</code>, <code>x</code>, <code>decimalLongitude</code></li>
                         </ul>
                     </li>
                 </ul>
@@ -522,6 +522,15 @@ function openCsvUploadPopup() {
 60.1699,24.9384,Havainto 1,2024-01-15
 60.1700,24.9385,Havainto 2,2024-01-16</pre>
             </div>
+            <p>
+                <label for="csvCrs">Tiedoston koordinaattijärjestelmä (pakollinen):</label>
+                <select id="csvCrs" required>
+                    <option value="">Valitse koordinaattijärjestelmä</option>
+                    <option value="EPSG:4326">WGS84 (EPSG:4326)</option>
+                    <option value="EPSG:3067">ETRS-TM35FIN (EPSG:3067)</option>
+                    <option value="EPSG:2393">YKJ / KKJ yhtenäiskoordinaatisto (EPSG:2393)</option>
+                </select>
+            </p>
             <div class="csv-drop-zone" id="dropZone" ondrop="handleCsvDrop(event)" ondragover="event.preventDefault();event.target.classList.add('csv-drop-zone--hover')" ondragleave="event.target.classList.remove('csv-drop-zone--hover')">
                 <div class="csv-drop-zone-icon">📤</div>
                 <p class="csv-drop-zone-text-main">Vedä ja pudota CSV- tai Excel-tiedosto tähän</p>

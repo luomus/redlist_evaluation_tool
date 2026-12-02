@@ -849,7 +849,8 @@ async function saveDataForMap() {
 // Upload CSV, TSV or Excel file
 async function uploadCsvForMap() {
     const fileInput = document.getElementById('csvFileInput');
-    if (!fileInput || !fileInput.files.length) {
+    const crsInput = document.getElementById('csvCrs');
+    if (!fileInput || !fileInput.files.length || !crsInput || !crsInput.value) {
         const progressDiv = document.getElementById('csvProgress');
         const progressLog = document.getElementById('csvProgressLog');
         if (progressDiv) {
@@ -858,12 +859,16 @@ async function uploadCsvForMap() {
         }
         if (progressLog) {
             progressLog.innerHTML = '';
-            addProgressLog('Virhe: Valitse CSV- tai Excel-tiedosto', 'error', progressLog);
+            const message = !fileInput || !fileInput.files.length
+                ? 'Valitse CSV- tai Excel-tiedosto'
+                : 'Valitse tiedoston koordinaattijärjestelmä';
+            addProgressLog('Virhe: ' + message, 'error', progressLog);
         }
         return;
     }
     const form = new FormData();
     form.append('file', fileInput.files[0]);
+    form.append('crs', crsInput.value);
 
     const progressDiv = document.getElementById('csvProgress');
     const progressLog = document.getElementById('csvProgressLog');
@@ -884,7 +889,17 @@ async function uploadCsvForMap() {
         if (result.success) {
             if (progressLog) progressLog.innerHTML += `<div style="color:green;">✓ Ladattu ${result.count} havaintoa</div>`;
             if (progressLog) addProgressLog(`✓ Ladattu ${result.count} havaintoa`, 'success', progressLog);
+            if (result.skipped_rows && progressLog) {
+                addProgressLog(`Ohitettu ${result.skipped_rows} riviä: ${result.parse_errors.join('; ')}`, 'error', progressLog);
+            }
+            if (result.outside_finland_count && progressLog) {
+                addProgressLog(
+                    `Varoitus: ${result.outside_finland_count} havainnon geometria on kokonaan tai osittain Suomen likimääräisen rajauslaatikon ulkopuolella (esimerkkirivit: ${result.outside_finland_rows.join(', ')}). Tarkista koordinaattijärjestelmä. Havainnot on tallennettu; voit tarvittaessa poistaa aineiston ja ladata sen uudelleen.`,
+                    'error', progressLog
+                );
+            }
             fileInput.value = '';
+            crsInput.value = '';
             document.getElementById('csvPreview').style.display = 'none';
             // Reload observations on the map without refreshing the page
             await reloadMapObservations();
@@ -892,7 +907,7 @@ async function uploadCsvForMap() {
             if (typeof window.refreshDatasetLegend === 'function') {
                 await window.refreshDatasetLegend();
             }
-            setTimeout(() => closePopup(), 1500);
+            if (!result.skipped_rows && !result.outside_finland_count) setTimeout(() => closePopup(), 1500);
         } else {
             if (progressDiv) progressDiv.classList.add('csv-progress-error');
             if (progressLog) addProgressLog('Virhe: ' + result.error, 'error', progressLog);

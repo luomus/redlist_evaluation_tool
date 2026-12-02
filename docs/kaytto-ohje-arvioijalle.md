@@ -27,18 +27,18 @@ Hakuun voi sisältyä enintään 10 000 havaintoa. Jos raja ylittyy, rajaa hakua
 
 ### Lataa CSV tai Excel koneelta
 
-Valitse **Lataa CSV tai Excel koneelta** ja vedä tiedosto ikkunaan tai valitse se koneeltasi. Tuetut muodot ovat UTF-8-koodattu CSV tai TSV sekä Excel (.xlsx tai .xls). CSV- ja TSV-tiedostojen erotin tunnistetaan automaattisesti.
+Valitse **Lataa CSV tai Excel koneelta** ja vedä tiedosto ikkunaan tai valitse se koneeltasi. Valitse jokaista latausta varten tiedoston koordinaattijärjestelmä: WGS84 (EPSG:4326), ETRS-TM35FIN (EPSG:3067) tai YKJ (EPSG:2393). Kaikkien tiedoston koordinaattien tulee olla samassa järjestelmässä. Tuetut muodot ovat UTF-8-koodattu CSV tai TSV sekä Excel (.xlsx tai .xls). CSV- ja TSV-tiedostojen erotin tunnistetaan automaattisesti.
 
 Excel-tiedostosta luetaan ensimmäinen laskentataulukko. Ensimmäisellä rivillä tulee olla sarakkeiden nimet, ja havaintojen tulee alkaa toiselta riviltä. Käytä koordinaateissa arvoja, älä kaavoja. Päivämäärät ja muut taustatiedot tallennetaan tekstinä kuten CSV-tuonnissa.
 
 Jokaisella laskentaan tulevalla rivillä täytyy olla sijaintitieto jommallakummalla seuraavista tavoista:
 
 - WKT-geometria sarakkeessa `wkt`, `geometry`, `geom`, `geom_wkt`, `wgs84 wkt`, `wgs84wkt`, `geometry_wkt` tai `footprintWKT`. WKT voi olla piste, viiva tai alue.
-- Pistehavaintojen leveys- ja pituusasteet omissa sarakkeissaan. Leveysasteen sarakkeen nimi voi olla `lat`, `latitude`, `y` tai `decimalLatitude`; pituusasteen `lon`, `lng`, `longitude`, `x` tai `decimalLongitude`. Sarakkeiden nimissä kirjainkoolla ei ole merkitystä.
+- Pistehavaintojen pohjois- ja itäkoordinaatit omissa sarakkeissaan. Pohjoiskoordinaatin (WGS84: leveysaste) sarakkeen nimi voi olla `lat`, `latitude`, `y` tai `decimalLatitude`; itäkoordinaatin (WGS84: pituusaste) `lon`, `lng`, `longitude`, `x` tai `decimalLongitude`. Sarakkeiden nimissä kirjainkoolla ei ole merkitystä. ETRS-TM35FIN- ja YKJ-koordinaatit ilmoitetaan metreinä.
 
 Käytä vain yhtä tapaa koordinaateille, per tiedosto!
 
-Koordinaattien tulee olla WGS84-koordinaatteja: leveysaste ensin ja pituusaste toisena, tai WKT-muodossa. Muut sarakkeet säilyvät havaintojen taustatietoina. Riville, jolta puuttuu kelvollinen sijainti, ei muodostu karttahavaintoa.
+Muut sarakkeet säilyvät havaintojen taustatietoina. Riville, jolta puuttuu kelvollinen sijainti, ei muodostu karttahavaintoa; ohitettujen rivien määrä ja enintään kolme ensimmäistä virhettä näytetään latauksen jälkeen.
 
 Esimerkki pistehavainnoista:
 
@@ -52,8 +52,8 @@ tai
 
 ```csv
 wkt,nimi,paivays
-"POINT (60.1699 24.9384)",Havainto 1,2024-01-15
-"POINT (60.1700 24.9385)",Havainto 2,2024-01-16
+"POINT (24.9384 60.1699)",Havainto 1,2024-01-15
+"POINT (24.9385 60.1700)",Havainto 2,2024-01-16
 ```
 
 

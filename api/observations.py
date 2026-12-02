@@ -4,6 +4,7 @@ import io
 import json
 import math
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from zipfile import BadZipFile
 from xml.etree.ElementTree import ParseError
@@ -11,9 +12,12 @@ from flask import Blueprint, jsonify, request, make_response, current_app
 from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 import xlrd
+from pyproj import Transformer
+from pyproj.exceptions import ProjError
 from sqlalchemy import text, insert
-from shapely.geometry import shape
-from shapely import wkt as shapely_wkt
+from shapely.geometry import Point, shape
+from shapely import get_coordinates, wkt as shapely_wkt
+from shapely.ops import transform
 from models import Observation
 from data_loaders.database import Session
 from utils.audit import record_audit_event
@@ -30,6 +34,8 @@ WKT_COLUMNS = ['wgs84 wkt', 'wkt', 'geometry', 'wgs84wkt', 'geometry_wkt', 'geom
 LAT_COLUMNS = ['lat', 'latitude', 'y', 'decimallatitude']
 LON_COLUMNS = ['lon', 'lng', 'longitude', 'x', 'decimallongitude']
 SKIP_CSV_KEYS = LAT_COLUMNS + LON_COLUMNS + WKT_COLUMNS
+UPLOAD_CRS = {'EPSG:4326', 'EPSG:3067', 'EPSG:2393'}
+FINLAND_BOUNDS = (19.0, 59.4, 31.6, 70.1)
 
 
 def _observation_ids_authorized(db, ids):
@@ -343,6 +349,11 @@ def upload_csv(mx_id):
         if not f or f.filename == '':
             return jsonify({"success": False, "error": "Empty file"}), 400
 
+        source_crs = request.form.get('crs')
+        if source_crs not in UPLOAD_CRS:
+            return jsonify({"success": False, "error": "Select a supported coordinate reference system"}), 400
+        transformer = Transformer.from_crs(source_crs, 'EPSG:4326', always_xy=True)
+
         dataset_name = request.form.get('dataset_name') or request.form.get('dataset') or f.filename
         dataset_id = request.form.get('dataset_id') or str(generate_id())
 
@@ -397,8 +408,9 @@ def upload_csv(mx_id):
             print(f"CSV columns found: {reader.fieldnames}")
 
         features = []
-        row_num = 0
+        row_num = 1
         parse_errors = []
+        outside_finland_rows = []
         for row in reader:
             row_num += 1
             wkt_str = None
@@ -445,9 +457,27 @@ def upload_csv(mx_id):
                 if latf is None or lonf is None:
                     parse_errors.append(f"Row {row_num}: Missing coordinates (lat={lat}, lon={lon})")
                     continue
-                feature_geometry = {"type": "Point", "coordinates": [lonf, latf]}
-            else:
-                feature_geometry = geom_obj.__geo_interface__
+                geom_obj = Point(lonf, latf)
+
+            try:
+                if geom_obj.is_empty:
+                    raise ValueError("Empty geometry")
+                for x, y in get_coordinates(geom_obj):
+                    if not math.isfinite(x) or not math.isfinite(y):
+                        raise ValueError("Non-finite coordinates")
+                geom_obj = transform(partial(transformer.transform, errcheck=True), geom_obj)
+                for x, y in get_coordinates(geom_obj):
+                    if not math.isfinite(x) or not math.isfinite(y) or not -180 <= x <= 180 or not -90 <= y <= 90:
+                        raise ValueError("Coordinates outside WGS84 bounds")
+            except (ProjError, ValueError, OverflowError) as e:
+                parse_errors.append(f"Row {row_num}: Invalid coordinates for {source_crs}: {e}")
+                continue
+            feature_geometry = geom_obj.__geo_interface__
+
+            minx, miny, maxx, maxy = geom_obj.bounds
+            west, south, east, north = FINLAND_BOUNDS
+            if minx < west or miny < south or maxx > east or maxy > north:
+                outside_finland_rows.append(row_num)
 
             props = {k: v for k, v in (row or {}).items()
                      if k is not None and k.strip().lower() not in SKIP_CSV_KEYS}
@@ -500,12 +530,21 @@ def upload_csv(mx_id):
                     dataset_name=dataset_name,
                     details={
                         'filename': f.filename,
+                        'source_crs': source_crs,
                         'accepted_rows': total_inserted,
                         'skipped_rows': len(parse_errors),
                     },
                 )
                 db.commit()
-                return jsonify({"success": True, "count": total_inserted, "dataset_id": str(dataset_id)})
+                return jsonify({
+                    "success": True,
+                    "count": total_inserted,
+                    "dataset_id": str(dataset_id),
+                    "skipped_rows": len(parse_errors),
+                    "parse_errors": parse_errors[:3],
+                    "outside_finland_count": len(outside_finland_rows),
+                    "outside_finland_rows": outside_finland_rows[:3],
+                })
             except Exception as e:
                 db.rollback()
                 raise e
